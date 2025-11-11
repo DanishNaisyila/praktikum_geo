@@ -11,27 +11,32 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Praktikum Geolocator (Dasar)',
+      title: 'Praktikum Geolocator (Dasar)', // Ini judul dari aplikasinya
       theme: ThemeData(
         primarySwatch: Colors.blue,
         visualDensity: VisualDensity.adaptivePlatformDensity,
       ),
-      debugShowCheckedModeBanner: false,
+      debugShowCheckedModeBanner: false, // Untuk menyembunyikan tulisan "debug" di pojok kanan atas
       home: MyHomePage(),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
+class MyHomePage extends StatefulWidget { // Widget stateful karena data lokasi akan berubah secara realtime
   @override
   _MyHomePageState createState() => _MyHomePageState();
 }
 
 class _MyHomePageState extends State<MyHomePage> {
-  Position? _currentPosition;
-  String? _errorMessage;
+  Position? _currentPosition; // Menyimpan posisi lokasi terkini
+  String? _errorMessage; // Menyimpan pesan error jika gagal mengambil lokasi
   StreamSubscription<Position>? _positionStream;
-  String? _currentAddress;
+  String? _currentAddress; // Menyimpan alamat hasil konversi dari koordinat 
+  String? _distanceToPNB; // Menambahkan variabel untuk menyimpan jarak ke PNB
+
+  // Titik tetap (koordinat PNB)
+  final double pnbLatitude = -8.792140;
+  final double pnbLongitude = 115.176857;
 
   @override
   void dispose() {
@@ -43,31 +48,26 @@ class _MyHomePageState extends State<MyHomePage> {
     bool serviceEnabled;
     LocationPermission permission;
 
-    // 1. Cek apakah layanan lokasi (GPS) di perangkat aktif
-    serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    serviceEnabled = await Geolocator.isLocationServiceEnabled(); // Cek apakah layanan lokasi (GPS) di perangkat aktif
     if (!serviceEnabled) {
-      // Jika tidak aktif, kirim error
-      return Future.error('Layanan lokasi tidak aktif. Harap aktifkan GPS.');
+      return Future.error('Layanan lokasi tidak aktif. Harap aktifkan GPS.'); // Jika tidak aktif kirim pesan error
     }
 
-    // 2. Cek izin lokasi dari aplikasi
-    permission = await Geolocator.checkPermission();
+    permission = await Geolocator.checkPermission(); // Cek izin lokasi dari aplikasi
     if (permission == LocationPermission.denied) {
-      // Jika ditolak, minta izin
-      permission = await Geolocator.requestPermission();
+      permission = await Geolocator.requestPermission(); // Jika ditolak akan ada pesan meminta izin
       if (permission == LocationPermission.denied) {
-        // Jika tetap ditolak, kirim error
-        return Future.error('Izin lokasi ditolak.');
+        return Future.error('Izin lokasi ditolak.'); // Jika tetap ditolak maka disini kita kirim error
       }
     }
 
-    if (permission == LocationPermission.deniedForever) {
+    if (permission == LocationPermission.deniedForever) { // Jika ditolak permanen nantinya meampilkan pesan error
       return Future.error(
         'Izin lokasi ditolak permanen. Harap ubah di pengaturan aplikasi.',
       );
     }
 
-    return await Geolocator.getCurrentPosition(
+    return await Geolocator.getCurrentPosition( // Jika izin sudah diberikan maka akan mengambil posisi pengguna
       desiredAccuracy: LocationAccuracy.high,
     );
   }
@@ -80,13 +80,14 @@ class _MyHomePageState extends State<MyHomePage> {
    */
   void _handleGetLocation() async {
     try {
-      Position position = await _getPermissionAndLocation();
+      Position position = await _getPermissionAndLocation(); // Mendapatkan lokasi setelah izin disetujui
       setState(() {
-        _currentPosition = position;
+        _currentPosition = position; // Menyimpan posisi saat ini
         _errorMessage = null;
       });
 
-      _getAddressFromLatLng(position);
+      _getAddressFromLatLng(position); // Mendapatkan alamat dari koordinat
+      _calculateDistanceToPNB(position);
     } catch (e) {
       setState(() {
         _errorMessage = e.toString();
@@ -112,6 +113,7 @@ class _MyHomePageState extends State<MyHomePage> {
               _errorMessage = null;
             });
             _getAddressFromLatLng(position);
+            _calculateDistanceToPNB(position);
           }, onError: (e) {
             setState(() {
               _errorMessage = e.toString();
@@ -147,6 +149,23 @@ class _MyHomePageState extends State<MyHomePage> {
         _errorMessage = "Gagal mendapatkan alamat: ${e.toString()}";
       });
     }
+  }
+
+  // Fungsinya untuk menghitung jarak ke PNB
+  void _calculateDistanceToPNB(Position position) {
+    double distanceInMeters = Geolocator.distanceBetween(
+      position.latitude,
+      position.longitude,
+      pnbLatitude,
+      pnbLongitude,
+    );
+
+    // ubah ke format km dengan 2 desimal
+    double distanceInKm = distanceInMeters / 1000;
+
+    setState(() {
+      _distanceToPNB = "${distanceInKm.toStringAsFixed(2)} km";
+    });
   }
 
   @override
@@ -194,6 +213,18 @@ class _MyHomePageState extends State<MyHomePage> {
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 16,
+                            ),
+                          ),
+                        ),
+                      if (_distanceToPNB != null) // Menampilkan jarak ke PNB secara real time
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12.0),
+                          child: Text(
+                            "Jarak ke PNB: $_distanceToPNB",
+                            style: TextStyle(
+                              fontSize: 18,
+                              color: Colors.green,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
                         ),
